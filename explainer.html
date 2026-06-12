@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>u と v の関係 ─ Gray-Scott 解説アニメ</title>
+<style>
+  :root{
+    --bg:#2b2622; --panel:#fbf6ee; --panel-edge:#e7dccb;
+    --ink:#4a3f35; --ink-soft:#8a7c6c;
+    --u:#5f9485;   /* 抑制因子 u = 緑 */
+    --v:#d98b5f;   /* 活性化因子 v = オレンジ */
+    --shadow:0 8px 30px rgba(60,40,20,.18);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;
+    background:radial-gradient(1200px 600px at 70% -10%, #3a332c, var(--bg));
+    color:#f4ece0; min-height:100vh; padding:24px 18px 60px;
+  }
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:21px;margin:0 0 4px;letter-spacing:.03em}
+  .sub{color:#c7b8a4;font-size:13px;margin:0 0 20px}
+  a.back{color:#e8c9a8;font-size:12.5px;text-decoration:none}
+  a.back:hover{text-decoration:underline}
+  .card{
+    background:var(--panel);border:1px solid var(--panel-edge);border-radius:18px;
+    box-shadow:var(--shadow);color:var(--ink);overflow:hidden;margin-bottom:22px;
+  }
+  /* ── 解説アニメ ── */
+  #stageBox{position:relative;background:#1d1a17}
+  canvas#stage{display:block;width:100%;aspect-ratio:16/9;background:#1d1a17}
+  .scTitle{
+    position:absolute;top:12px;left:16px;font-size:15px;font-weight:700;color:#fff;
+    background:rgba(43,38,34,.55);padding:5px 12px;border-radius:20px;backdrop-filter:blur(3px);
+  }
+  .scStep{position:absolute;top:14px;right:16px;font-size:12px;color:#e8d8c4}
+  .caption{
+    background:var(--panel);padding:14px 18px;font-size:14px;line-height:1.7;color:var(--ink);
+    min-height:74px;border-top:1px solid var(--panel-edge);
+  }
+  .caption b.u{color:var(--u)} .caption b.v{color:var(--v)}
+  .controls{display:flex;align-items:center;gap:10px;padding:10px 16px 14px;flex-wrap:wrap}
+  .bar{flex:1;height:6px;background:#e7dccb;border-radius:6px;overflow:hidden;min-width:120px}
+  .bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--u),var(--v))}
+  .controls button{
+    border:none;border-radius:10px;padding:8px 12px;font-family:inherit;font-weight:700;
+    font-size:13px;color:#fff;background:var(--v);cursor:pointer;
+  }
+  .controls button.ghost{background:var(--u)}
+  .controls button:active{transform:scale(.96)}
+  .dots{display:flex;gap:6px}
+  .dots span{width:9px;height:9px;border-radius:50%;background:#d9cab4;cursor:pointer}
+  .dots span.on{background:var(--v)}
+  /* ── インタラクティブ実験室 ── */
+  .lab{padding:18px}
+  .lab h2{font-size:15px;margin:0 0 4px;color:var(--ink)}
+  .lab p.note{font-size:12.5px;color:var(--ink-soft);margin:0 0 14px;line-height:1.6}
+  canvas#plot{display:block;width:100%;height:200px;background:#fffaf2;border-radius:12px;border:1px solid var(--panel-edge)}
+  .legend{display:flex;gap:16px;font-size:12.5px;margin:8px 2px 0;color:var(--ink)}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+  .ctrl{margin:14px 0}
+  .ctrl label{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;font-weight:600;color:var(--ink)}
+  .ctrl .val{color:var(--v);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;-webkit-appearance:none;height:6px;border-radius:6px;background:linear-gradient(90deg,var(--u),var(--v));outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--v);cursor:pointer;box-shadow:0 2px 5px rgba(0,0,0,.2)}
+  .labbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .labbtns button{flex:1;min-width:120px;border:none;border-radius:10px;padding:10px;font-family:inherit;font-weight:700;font-size:13px;color:#fff;background:var(--v);cursor:pointer}
+  .labbtns button.ghost{background:var(--u)}
+  .labbtns button.toggle{background:#efe5d6;color:var(--ink)}
+  .labbtns button.toggle.on{background:var(--ink);color:#fff}
+  .tip{margin-top:12px;padding:10px 12px;border-radius:10px;background:#f4ece0;border:1px dashed var(--panel-edge);font-size:12.5px;line-height:1.6;color:var(--ink)}
+  .tip b.u{color:var(--u)} .tip b.v{color:var(--v)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="index.html">← シミュレーター本体にもどる</a>
+  <h1>🔬 u と v の関係をつかむ</h1>
+  <p class="sub">Gray-Scott モデルの「登場人物」と動きを、アニメと手元の実験で理解する</p>
+
+  <!-- ───────── 解説アニメ ───────── -->
+  <div class="card">
+    <div id="stageBox">
+      <canvas id="stage" width="800" height="450"></canvas>
+      <div class="scTitle" id="scTitle"></div>
+      <div class="scStep" id="scStep"></div>
+    </div>
+    <div class="caption" id="caption"></div>
+    <div class="controls">
+      <button id="playBtn">⏸ 一時停止</button>
+      <button class="ghost" id="prevBtn">◀</button>
+      <button class="ghost" id="nextBtn">▶</button>
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="dots" id="dots"></div>
+    </div>
+  </div>
+
+  <!-- ───────── 実験室 ───────── -->
+  <div class="card">
+    <div class="lab">
+      <h2>🎛 じぶんで動かす ─ u と v の動き</h2>
+      <p class="note">拡散はナシ（1点だけ）にして、反応そのものの動きを観察します。「<b style="color:#d98b5f">v を注入</b>」を押して、u と v がどう動くか見てください。F・k スライダーを変えると挙動が変わります。</p>
+      <canvas id="plot" width="700" height="200"></canvas>
+      <div class="legend">
+        <span><i style="background:#5f9485"></i>u 抑制因子（基質・エサ）</span>
+        <span><i style="background:#d98b5f"></i>v 活性化因子（増えるもの）</span>
+      </div>
+
+      <div class="ctrl">
+        <label>供給 F（u を足す蛇口） <span class="val" id="vF"></span></label>
+        <input type="range" id="F" min="0.010" max="0.090" step="0.001" value="0.037">
+      </div>
+      <div class="ctrl">
+        <label>除去 k（v を抜く排水） <span class="val" id="vk"></span></label>
+        <input type="range" id="k" min="0.040" max="0.075" step="0.0005" value="0.060">
+      </div>
+
+      <div class="labbtns">
+        <button id="inject">💧 v を注入</button>
+        <button class="ghost" id="resetLab">リセット</button>
+        <button class="toggle" id="noise">🌫 ゆらぎを与え続ける</button>
+      </div>
+
+      <div class="tip" id="tip">
+        <b>試してみて：</b> ① <b class="v">v を注入</b>すると、<b class="v">v</b> が一気に増え、エサの <b class="u">u</b> がガクッと減ります（v が u を食べた）。<br>
+        ② <b>k を大きく</b>すると、注入した <b class="v">v</b> はすぐ消えます（排水が速い）。<b>k を小さく</b>すると居座ります。<br>
+        ③ <b>F を大きく</b>すると、減った <b class="u">u</b> の回復が速くなります（蛇口が強い）。
+      </div>
+    </div>
+  </div>
+
+  <a class="back" href="index.html">→ ここで掴んだら、本編シミュレーターで模様を作ってみよう</a>
+</div>
+
+<script>
+/* ===================== 解説アニメ ===================== */
+const stage = document.getElementById('stage');
+const g = stage.getContext('2d');
+const W = stage.width, H = stage.height;
+const U = '#5f9485', V = '#d98b5f', INK = '#4a3f35', SOFT = '#9a8b78';
+
+// --- 描画ヘルパー ---
+function dot(x,y,r,c){ g.beginPath(); g.arc(x,y,r,0,7); g.fillStyle=c; g.fill(); }
+function txt(s,x,y,size,c,align='center',bold=true){
+  g.fillStyle=c; g.textAlign=align; g.textBaseline='middle';
+  g.font=`${bold?'700':'400'} ${size}px "Hiragino Maru Gothic ProN",sans-serif`;
+  g.fillText(s,x,y);
+}
+function arrow(x1,y1,x2,y2,w,c){
+  g.strokeStyle=c; g.fillStyle=c; g.lineWidth=w; g.lineCap='round';
+  g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke();
+  const a=Math.atan2(y2-y1,x2-x1), h=w*2.6;
+  g.beginPath(); g.moveTo(x2,y2);
+  g.lineTo(x2-h*Math.cos(a-0.4), y2-h*Math.sin(a-0.4));
+  g.lineTo(x2-h*Math.cos(a+0.4), y2-h*Math.sin(a+0.4));
+  g.closePath(); g.fill();
+}
+function pool(cx,cy,rw,rh,c,label){
+  g.save();
+  g.fillStyle=c; g.globalAlpha=.16;
+  g.beginPath(); g.ellipse(cx,cy,rw,rh,0,0,7); g.fill();
+  g.globalAlpha=1; g.strokeStyle=c; g.lineWidth=3; g.stroke();
+  g.restore();
+}
+
+// --- 各シーン ---
+const scenes = [
+ { title:'① 登場人物は2つだけ', dur:8,
+   cap:'主役は2つの物質。<b class="u">u（抑制因子・基質）</b>＝反応の「エサ」。<b class="v">v（活性化因子）</b>＝エサを食べて<b class="v">自分のコピーを増やす</b>もの。この2つの綱引きで模様ができます。',
+   draw(t){
+     pool(W*0.27,H*0.5,150,110,U); txt('u',W*0.27,H*0.5-2,64,U); txt('エサ・基質',W*0.27,H*0.5+70,18,U);
+     for(let i=0;i<9;i++){ const a=i*0.7+t*0.6; dot(W*0.27+Math.cos(a)*90, H*0.5+Math.sin(a*1.3)*60, 7, U); }
+     pool(W*0.73,H*0.5,150,110,V); txt('v',W*0.73,H*0.5-2,64,V); txt('自分で増える',W*0.73,H*0.5+70,18,V);
+     // v が分裂するアニメ
+     const ph=(t%2.4)/2.4;
+     for(let i=0;i<6;i++){ const a=i*1.0+t*0.5; dot(W*0.73+Math.cos(a)*85, H*0.5+Math.sin(a*1.2)*55, 7, V); }
+     const split = Math.min(1,ph*2);
+     dot(W*0.73, H*0.5-10, 9, V);
+     if(ph<0.5){ dot(W*0.73, H*0.5-10, 9, V); }
+     else { dot(W*0.73-split*22, H*0.5-10, 9, V); dot(W*0.73+split*22, H*0.5-10, 9, V); }
+   }},
+
+ { title:'② 反応：u + 2v → 3v', dur:9,
+   cap:'<b class="u">u</b> が <b class="v">v</b> に出会うと、<b class="v">v</b> に変わります（<b class="u">u</b>は減り<b class="v">v</b>が増える）。反応の速さは <b>u·v²</b>。<b class="v">v</b>が多いほど加速するので、雪だるま式に増えます（自己触媒）。',
+   draw(t){
+     const cyc=3.2, ph=(t%cyc)/cyc;
+     const cx=W*0.5, cy=H*0.42;
+     // 反応式
+     txt('反応の速さ = u · v²', cx, H*0.82, 26, INK);
+     txt('（v が2倍なら反応は4倍 → ねずみ算式）', cx, H*0.93, 16, SOFT, 'center', false);
+     if(ph<0.4){ // u が 2v に近づく
+       const p=ph/0.4;
+       dot(cx-120+p*70, cy, 13, U); txt('u',cx-120+p*70,cy,15,'#fff');
+       dot(cx+40, cy-22, 13, V); dot(cx+40, cy+22, 13, V);
+       arrow(cx-40,cy,cx+15,cy,4,SOFT);
+     } else if(ph<0.6){ // 合体フラッシュ
+       g.save(); g.globalAlpha=.5; dot(cx+30,cy,40,V); g.restore();
+       txt('パッ！',cx+30,cy,22,'#fff');
+     } else { // 3v に増えて広がる
+       const p=(ph-0.6)/0.4;
+       dot(cx+30-p*60, cy, 13, V); dot(cx+30, cy-p*30, 13, V); dot(cx+30+p*60, cy, 13, V);
+       txt('3つに！',cx+30,cy+60,18,V);
+     }
+   }},
+
+ { title:'③ F = 供給（蛇口）', dur:8,
+   cap:'<b style="color:#5f9485">F</b> は <b class="u">u</b> を外から補充する蛇口。<b class="u">u</b>が少ないほど強く入ります（式では <b>F·(1−u)</b>）。これが無いとエサが尽きて反応が止まります。',
+   draw(t){
+     txt('F',W*0.5,70,40,U); txt('蛇口',W*0.5,108,16,SOFT,'center',false);
+     // 蛇口
+     g.fillStyle=U; g.fillRect(W*0.5-30,120,60,16);
+     // 落ちる雫
+     for(let i=0;i<5;i++){ const p=((t*0.9+i*0.2)%1); dot(W*0.5, 140+p*150, 8, U); }
+     pool(W*0.5,H*0.78,170,70,U); txt('u プール',W*0.5,H*0.78,22,U);
+     txt('F·(1−u)',W*0.72,150,22,INK,'center');
+   }},
+
+ { title:'④ k = 除去（排水）', dur:8,
+   cap:'<b class="v">k</b> は <b class="v">v</b> を抜く排水口。<b class="v">v</b>が多いほど・<b>k が大きいほど</b>速く抜けます（式では <b>(F+k)·v</b>）。k が大きすぎると、模様ができる前に<b class="v">v</b>が消えてしまいます。',
+   draw(t){
+     pool(W*0.5,H*0.34,170,70,V); txt('v プール',W*0.5,H*0.34,22,V);
+     // 排水
+     g.fillStyle=V; g.fillRect(W*0.5-26,H*0.34+60,52,14);
+     for(let i=0;i<5;i++){ const p=((t*1.1+i*0.2)%1); dot(W*0.5, H*0.34+78+p*150, 8, V); g.globalAlpha=1; }
+     txt('k',W*0.5,H*0.92,40,V); txt('排水',W*0.5,H*0.92-34,16,SOFT,'center',false);
+     txt('(F+k)·v',W*0.74,H*0.55,22,INK,'center');
+   }},
+
+ { title:'⑤ ぐるっと循環', dur:9,
+   cap:'まとめると「<b style="color:#5f9485">F</b>で<b class="u">u</b>を足す → 反応<b>u·v²</b>で<b class="u">u</b>が<b class="v">v</b>に変わる → <b class="v">k</b>で<b class="v">v</b>を抜く」の循環。この出入りのバランスが、場所ごとに釣り合ったり崩れたりして<b>濃淡＝模様</b>になります。',
+   draw(t){
+     const ux=W*0.28, vx=W*0.72, my=H*0.5;
+     pool(ux,my,110,90,U); txt('u',ux,my,52,U);
+     pool(vx,my,110,90,V); txt('v',vx,my,52,V);
+     // F in
+     arrow(ux-150,my-120,ux-40,my-70,5,U); txt('F 供給',ux-150,my-135,18,U,'left');
+     // reaction u->v
+     const rw=4+3*Math.abs(Math.sin(t*2));
+     arrow(ux+120,my-18,vx-120,my-18,rw,SOFT); txt('反応 u·v²',W*0.5,my-46,18,INK);
+     // 流れる粒
+     for(let i=0;i<4;i++){ const p=((t*0.5+i*0.25)%1); dot(ux+120+(vx-240-ux)*p, my-18, 7, V); }
+     // k out
+     arrow(vx+40,my+70,vx+150,my+120,5,V); txt('k 除去',vx+150,my+135,18,V,'right');
+   }},
+
+ { title:'⑥ 空間に広げると…模様！', dur:9,
+   cap:'各地点でこの循環が起きつつ、隣同士で<b>拡散</b>して混ざります。<b class="u">u</b>のほうが速く広がるので「近くで増え・遠くで抑える」が成立 → <b>斑点や縞</b>が生まれます。続きは本編シミュレーターで！',
+   draw(t){
+     // ミニ反応拡散風サムネ
+     const n=28, cell=Math.min(W,H)*0.55/n, ox=W*0.5-n*cell/2, oy=H*0.42-n*cell/2;
+     for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+       const d=Math.sin(x*0.6+t)*Math.cos(y*0.6 - t*0.7)+Math.sin((x+y)*0.4+t*1.3);
+       const v=(d+2)/4; // 0..1
+       const r=250-160*v, gg=235-150*v, b=210-150*v;
+       g.fillStyle=`rgb(${r|0},${gg|0},${b|0})`;
+       g.fillRect(ox+x*cell, oy+y*cell, cell+1, cell+1);
+     }
+     txt('u が速く広がる (Du > Dv) → パターン形成', W*0.5, H*0.88, 19, '#fff');
+   }},
+];
+
+let cur=0, sStart=performance.now(), playing=true;
+const elTitle=document.getElementById('scTitle'), elStep=document.getElementById('scStep'),
+      elCap=document.getElementById('caption'), elBar=document.getElementById('barFill'),
+      elDots=document.getElementById('dots'), playBtn=document.getElementById('playBtn');
+scenes.forEach((s,i)=>{ const d=document.createElement('span'); d.onclick=()=>go(i); elDots.appendChild(d); });
+function go(i){ cur=(i+scenes.length)%scenes.length; sStart=performance.now(); }
+document.getElementById('nextBtn').onclick=()=>go(cur+1);
+document.getElementById('prevBtn').onclick=()=>go(cur-1);
+playBtn.onclick=()=>{ playing=!playing; playBtn.textContent=playing?'⏸ 一時停止':'▶ 再生'; if(playing) sStart=performance.now()-curT*1000; };
+let curT=0;
+function anim(now){
+  const sc=scenes[cur];
+  if(playing) curT=(now-sStart)/1000;
+  g.clearRect(0,0,W,H);
+  sc.draw(curT);
+  elTitle.textContent=sc.title;
+  elStep.textContent=`${cur+1} / ${scenes.length}`;
+  elCap.innerHTML=sc.cap;
+  elBar.style.width=Math.min(100,curT/sc.dur*100)+'%';
+  [...elDots.children].forEach((d,i)=>d.className=i===cur?'on':'');
+  if(playing && curT>sc.dur) go(cur+1);
+  requestAnimationFrame(anim);
+}
+requestAnimationFrame(anim);
+
+/* ===================== 実験室（拡散なしの1点反応） ===================== */
+const plot=document.getElementById('plot'), p=plot.getContext('2d');
+let PW=plot.width, PH=plot.height;
+let u=1, v=0;                       // 濃度
+let params={F:0.037,k:0.060};
+let hist=[];                        // {u,v}
+const MAX=260;
+let addNoise=false;
+
+function bindLab(id,key,fmt){
+  const el=document.getElementById(id), out=document.getElementById('v'+id);
+  const upd=()=>{ params[key]=parseFloat(el.value); out.textContent=fmt(el.value); };
+  el.addEventListener('input',upd); upd();
+}
+bindLab('F','F',x=>(+x).toFixed(3));
+bindLab('k','k',x=>(+x).toFixed(4));
+
+document.getElementById('inject').onclick=()=>{ v=Math.min(1, v+0.5); };
+document.getElementById('resetLab').onclick=()=>{ u=1; v=0; hist=[]; };
+const noiseBtn=document.getElementById('noise');
+noiseBtn.onclick=()=>{ addNoise=!addNoise; noiseBtn.classList.toggle('on',addNoise); };
+
+function stepLab(){
+  const {F,k}=params;
+  for(let s=0;s<2;s++){            // 1フレームで2ステップ
+    if(addNoise && v<0.02) v+=Math.random()*0.04;
+    const uvv=u*v*v;
+    let nu=u+(-uvv+F*(1-u));
+    let nv=v+( uvv-(F+k)*v);
+    u=nu<0?0:nu>1?1:nu;
+    v=nv<0?0:nv>1?1:nv;
+  }
+  hist.push({u,v}); if(hist.length>MAX) hist.shift();
+}
+function drawPlot(){
+  PW=plot.width=plot.clientWidth;
+  p.clearRect(0,0,PW,PH);
+  // グリッド
+  p.strokeStyle='#efe5d6'; p.lineWidth=1;
+  for(let i=0;i<=4;i++){ const y=PH*i/4; p.beginPath(); p.moveTo(0,y); p.lineTo(PW,y); p.stroke(); }
+  p.fillStyle='#b0a18d'; p.font='10px sans-serif'; p.textAlign='left';
+  p.fillText('濃度 1.0',4,12); p.fillText('0',4,PH-4);
+  const X=i=>i/(MAX-1)*PW, Y=val=>PH-6-val*(PH-12);
+  const line=(key,c)=>{
+    p.strokeStyle=c; p.lineWidth=2.4; p.beginPath();
+    hist.forEach((h,i)=>{ const x=X(i),y=Y(h[key]); i?p.lineTo(x,y):p.moveTo(x,y); });
+    p.stroke();
+  };
+  line('u',U); line('v',V);
+  // 現在値ラベル
+  if(hist.length){
+    const last=hist[hist.length-1];
+    p.textAlign='right'; p.font='700 12px sans-serif';
+    p.fillStyle=U; p.fillText('u='+last.u.toFixed(2), PW-6, Y(last.u)-6);
+    p.fillStyle=V; p.fillText('v='+last.v.toFixed(2), PW-6, Y(last.v)-6);
+  }
+}
+function labLoop(){ stepLab(); drawPlot(); requestAnimationFrame(labLoop); }
+labLoop();
+</script>
+</body>
+</html>

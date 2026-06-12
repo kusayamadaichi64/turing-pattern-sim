@@ -3,8 +3,9 @@
 ブラウザだけで動く **Gray-Scott 反応拡散モデル**のインタラクティブ・シミュレーターです。
 動物の体表模様（ヒョウ・シマウマ・キリン・牛）が、たった2つの物質の「拡散」と「反応」だけからどう生まれるのかを、パラメータをいじりながら体感できます。
 
-> 🔗 **公開ページ**: https://kusayamadaichi64.github.io/turing-pattern-sim/
-> 単一の `index.html` だけで動きます。サーバー不要・依存ライブラリなし。
+> 🔗 **公開ページ（本体）**: https://kusayamadaichi64.github.io/turing-pattern-sim/
+> 🔬 **u と v の関係を解説アニメで見る**: https://kusayamadaichi64.github.io/turing-pattern-sim/explainer.html
+> 単一の HTML だけで動きます。サーバー不要・依存ライブラリなし。
 
 ---
 
