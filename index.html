@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>チューリングパターン・シミュレーター</title>
+<style>
+  :root{
+    --bg:#2b2622;
+    --panel:#fbf6ee;
+    --panel-edge:#e7dccb;
+    --ink:#4a3f35;
+    --ink-soft:#8a7c6c;
+    --accent:#d98b5f;
+    --accent-2:#7ba89a;
+    --shadow:0 8px 30px rgba(60,40,20,.18);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",system-ui,sans-serif;
+    background:radial-gradient(1200px 600px at 70% -10%, #3a332c, var(--bg));
+    color:#f4ece0;
+    min-height:100vh;
+    padding:28px 20px 50px;
+  }
+  h1{
+    font-size:22px;font-weight:700;margin:0 0 4px;letter-spacing:.04em;
+  }
+  .sub{color:#c7b8a4;font-size:13px;margin:0 0 22px}
+  .wrap{
+    max-width:1080px;margin:0 auto;
+    display:grid;grid-template-columns:1fr 300px;gap:22px;
+  }
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}}
+  .stage{
+    background:var(--panel);border:1px solid var(--panel-edge);
+    border-radius:18px;padding:16px;box-shadow:var(--shadow);
+  }
+  .views{display:flex;flex-direction:column;gap:14px}
+  .viewbox{position:relative}
+  .label{
+    position:absolute;top:8px;left:10px;font-size:12px;font-weight:700;
+    color:var(--ink);background:rgba(255,255,255,.78);
+    padding:3px 9px;border-radius:20px;border:1px solid var(--panel-edge);
+  }
+  canvas{display:block;width:100%;border-radius:12px;background:#1a1714}
+  #top{image-rendering:auto;aspect-ratio:1/1}
+  #side{height:170px}
+
+  .panel{
+    background:var(--panel);border:1px solid var(--panel-edge);
+    border-radius:18px;padding:18px;box-shadow:var(--shadow);color:var(--ink);
+    align-self:start;
+  }
+  .panel h2{font-size:14px;margin:0 0 14px;color:var(--ink)}
+  .ctrl{margin-bottom:16px}
+  .ctrl label{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;font-weight:600}
+  .ctrl .val{color:var(--accent);font-variant-numeric:tabular-nums}
+  input[type=range]{
+    width:100%;-webkit-appearance:none;height:6px;border-radius:6px;
+    background:linear-gradient(90deg,var(--accent-2),var(--accent));outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+    background:#fff;border:3px solid var(--accent);cursor:pointer;box-shadow:0 2px 5px rgba(0,0,0,.2)
+  }
+  .hint{font-size:11px;color:var(--ink-soft);margin-top:4px;line-height:1.5}
+  .btns{display:flex;gap:8px;margin-top:8px}
+  button{
+    flex:1;padding:9px;border:none;border-radius:10px;cursor:pointer;
+    font-family:inherit;font-weight:700;font-size:12.5px;color:#fff;
+    background:var(--accent);transition:transform .08s, filter .15s;
+  }
+  button.ghost{background:var(--accent-2)}
+  button:hover{filter:brightness(1.05)}
+  button:active{transform:scale(.96)}
+  .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .presets button{flex:0 1 auto;padding:6px 10px;font-size:11.5px;background:#efe5d6;color:var(--ink)}
+  .ratio{
+    margin-top:14px;padding:10px;border-radius:10px;font-size:12px;line-height:1.6;
+    background:#f4ece0;border:1px dashed var(--panel-edge);
+  }
+  .ratio b{color:var(--accent)}
+  .warn{color:#c0532f}
+</style>
+</head>
+<body>
+  <h1>🐟 チューリングパターン・シミュレーター</h1>
+  <p class="sub">Gray-Scott 反応拡散モデル — 拡散係数を変えて、ゼブラフィッシュのような模様の生まれ方を体感する</p>
+
+  <div class="wrap">
+    <div class="stage">
+      <div class="views">
+        <div class="viewbox">
+          <span class="label">上から見た図(濃度マップ・模様そのもの)</span>
+          <canvas id="top" width="200" height="200"></canvas>
+        </div>
+        <div class="viewbox">
+          <span class="label">横から見た断面 ─ 上図の<span style="color:#7ba89a">┄┄ 緑の点線</span>の位置 / <span style="color:#d98b5f">●</span>活性化因子v <span style="color:#5f9485">●</span>抑制因子u</span>
+          <canvas id="side"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>⚙️ パラメータ操作</h2>
+
+      <div class="ctrl">
+        <label>🔍 ズーム(斑の大きさ) <span class="val" id="vzoom"></span></label>
+        <input type="range" id="zoom" min="1" max="3.4" step="0.1" value="1">
+        <div class="hint">右にするほどマス目が粗くなり、斑が画面上で大きく=牛らしくなる(動かすと種をまき直します)</div>
+      </div>
+
+      <div class="ctrl">
+        <label>🟢 抑制因子 u の拡散 D<sub>u</sub>(速い) <span class="val" id="vDu"></span></label>
+        <input type="range" id="Du" min="0.05" max="0.40" step="0.005" value="0.16">
+        <div class="hint">速く広がって周囲を抑える「遠くでの抑制」。点と点の間隔を決める</div>
+      </div>
+
+      <div class="ctrl">
+        <label>🟠 活性化因子 v の拡散 D<sub>v</sub>(遅い) <span class="val" id="vDv"></span></label>
+        <input type="range" id="Dv" min="0.02" max="0.20" step="0.005" value="0.08">
+        <div class="hint">ゆっくり広がりその場で自己増殖する「近くでの活性化」。模様の濃い部分そのもの</div>
+      </div>
+
+      <div class="ctrl">
+        <label>供給速度 F (feed) <span class="val" id="vF"></span></label>
+        <input type="range" id="F" min="0.010" max="0.090" step="0.001" value="0.037">
+      </div>
+
+      <div class="ctrl">
+        <label>除去速度 k (kill) <span class="val" id="vk"></span></label>
+        <input type="range" id="k" min="0.040" max="0.075" step="0.0005" value="0.060">
+      </div>
+
+      <div class="ratio" id="ratio"></div>
+
+      <div style="margin-top:14px">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px">🗺️ いまの位置(F–k 相図)</div>
+        <canvas id="phase" style="width:100%;height:170px;border-radius:10px;border:1px solid var(--panel-edge);background:#fff;display:block"></canvas>
+        <div class="hint">黒い●が現在地。色つきの目印に近いほど、その模様が出ます。スライダーを動かすと●が動きます。</div>
+      </div>
+
+      <div class="btns">
+        <button id="reset" class="ghost">種をまく(リセット)</button>
+        <button id="pause">一時停止</button>
+      </div>
+
+      <div style="margin-top:14px">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px">模様プリセット</div>
+        <div class="presets">
+          <button data-p="leopard">🐆 ヒョウ(斑点)</button>
+          <button data-p="zebra">🦓 シマウマ(縞)</button>
+          <button data-p="giraffe">🦒 キリン(ひび割れ)</button>
+          <button data-p="cow">🐄 牛(大きな斑)</button>
+          <button data-p="dead">⚪ 拡散逆転(模様消失)</button>
+        </div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px">模様の向き(異方性)</div>
+        <div class="presets">
+          <button data-seed="random">🎲 向きなし(斑点・迷路)</button>
+          <button data-seed="vert">▏▏ 縦縞</button>
+          <button data-seed="horiz">═ 横縞</button>
+        </div>
+        <div class="hint">縦横で拡散の速さを変える「異方性拡散」で縞の向きをそろえます。「🦓シマウマ」と合わせると効果的。</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let N = 200;                   // グリッド一辺(ズームで変わる)
+const topCanvas = document.getElementById('top');
+const tctx = topCanvas.getContext('2d');
+let img = tctx.createImageData(N, N);
+const side = document.getElementById('side');
+const sctx = side.getContext('2d');
+
+// u, v の濃度場(ダブルバッファ)
+let u = new Float32Array(N*N);
+let v = new Float32Array(N*N);
+let u2 = new Float32Array(N*N);
+let v2 = new Float32Array(N*N);
+
+let params = { Du:0.16, Dv:0.08, F:0.037, k:0.060 };
+let running = true;
+let seedMode = 'random';       // 'random' | 'vert' | 'horiz'
+// 異方性拡散:dir='horiz'なら横方向の拡散を強め=横縞、'vert'なら縦縞
+let stripe = { a:0, dir:'none' };   // a:強さ0〜1, dir:'none'|'vert'|'horiz'
+function axay(){
+  if(stripe.dir === 'horiz') return [ stripe.a, -stripe.a];  // 横に均す→横縞
+  if(stripe.dir === 'vert')  return [-stripe.a,  stripe.a];  // 縦に均す→縦縞
+  return [0,0];
+}
+
+function seed(){
+  for(let i=0;i<N*N;i++){ u[i]=1; v[i]=0; }
+  // 縞の向きを指定する場合:向きの傾向だけ与え、蛇行・乱れを入れて生物的にする
+  if(seedMode === 'vert' || seedMode === 'horiz'){
+    const p = Math.max(7, Math.round(N*0.11));   // 縞の太さ
+    for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+      const coord = (seedMode === 'vert') ? x : y;
+      const perp  = (seedMode === 'vert') ? y : x;
+      // 縞を緩やかに蛇行させる
+      const phase = coord/p*Math.PI*2 + Math.sin(perp*0.045)*0.9;
+      const inBand = Math.sin(phase) > 0;
+      // 帯の中は高確率、外でもたまに種を置く → 枝分かれ・途切れが生まれる
+      const r = Math.random();
+      if(inBand ? r < 0.5 : r < 0.07){ const i=y*N+x; v[i]=0.9; u[i]=0.1; }
+    }
+    return;
+  }
+  // 種の数・大きさ・余白をグリッドサイズに合わせる
+  const m = Math.max(4, Math.floor(N*0.12));
+  const count = Math.max(5, Math.round(N*N/1700));
+  const rBase = Math.max(2, Math.floor(N*0.025));
+  for(let s=0; s<count; s++){
+    const cx = m + Math.floor(Math.random()*(N-2*m));
+    const cy = m + Math.floor(Math.random()*(N-2*m));
+    const r = rBase + Math.floor(Math.random()*rBase*2);
+    for(let y=-r;y<=r;y++) for(let x=-r;x<=r;x++){
+      if(x*x+y*y<=r*r){
+        const idx = (cy+y)*N + (cx+x);
+        v[idx] = 1; u[idx] = 0;
+      }
+    }
+  }
+}
+
+// グリッドの細かさを変える(ズーム)。マス数を減らすと斑が画面上で大きく見える
+function setGrid(n){
+  N = n;
+  topCanvas.width = N; topCanvas.height = N;
+  img = tctx.createImageData(N, N);
+  u = new Float32Array(N*N); v = new Float32Array(N*N);
+  u2 = new Float32Array(N*N); v2 = new Float32Array(N*N);
+  seed();
+}
+seed();
+
+// 9点ラプラシアン(異方性対応)。等方時は係数 0.5/0.125/-2.5(= 標準0.2/0.05/-1 の2.5倍スケール)
+function step(){
+  const {Du,Dv,F,k} = params;
+  const [ax,ay] = axay();
+  for(let y=0;y<N;y++){
+    const yn = (y-1+N)%N, yp=(y+1)%N;
+    for(let x=0;x<N;x++){
+      const xn=(x-1+N)%N, xp=(x+1)%N;
+      const i = y*N+x;
+      const i_l=y*N+xn, i_r=y*N+xp, i_u=yn*N+x, i_d=yp*N+x;
+      const i_ul=yn*N+xn, i_ur=yn*N+xp, i_dl=yp*N+xn, i_dr=yp*N+xp;
+      const cu = u[i];
+      const lapU = (1+ax)*(u[i_l]+u[i_r]-2*cu)*0.5
+                 + (1+ay)*(u[i_u]+u[i_d]-2*cu)*0.5
+                 + (u[i_ul]+u[i_ur]+u[i_dl]+u[i_dr]-4*cu)*0.125;
+      const cv = v[i];
+      const lapV = (1+ax)*(v[i_l]+v[i_r]-2*cv)*0.5
+                 + (1+ay)*(v[i_u]+v[i_d]-2*cv)*0.5
+                 + (v[i_ul]+v[i_ur]+v[i_dl]+v[i_dr]-4*cv)*0.125;
+      const uvv = cu*cv*cv;
+      let nu = cu + (Du*lapU - uvv + F*(1-cu));
+      let nv = cv + (Dv*lapV + uvv - (F+k)*cv);
+      u2[i] = nu<0?0:nu>1?1:nu;   // クランプ(異方性で実効拡散が上がるため発散を防ぐ)
+      v2[i] = nv<0?0:nv>1?1:nv;
+    }
+  }
+  [u,u2]=[u2,u]; [v,v2]=[v2,v];
+}
+
+// 色(温かみのあるパレット)
+function color(t){
+  // t: 0..1  → クリーム→オレンジ→焦茶
+  t = Math.max(0,Math.min(1,t));
+  const r = 250 - 200*t;
+  const g = 235 - 200*Math.pow(t,1.1);
+  const b = 210 - 190*Math.pow(t,1.4);
+  return [r,g,b];
+}
+
+function drawTop(){
+  const d = img.data;
+  for(let i=0;i<N*N;i++){
+    let val = (1 - u[i] + v[i]) / 2;            // v優勢=濃い
+    val = (val - 0.45) * 2.6 + 0.5;             // コントラストを上げて斑をくっきり分離
+    const [r,g,b]=color(val);
+    d[i*4]=r; d[i*4+1]=g; d[i*4+2]=b; d[i*4+3]=255;
+  }
+  tctx.putImageData(img,0,0);
+  // 横から見た断面の位置(中央の横一列)を点線で明示
+  const ry = (N>>1) + 0.5;
+  tctx.strokeStyle = 'rgba(123,168,154,.9)';
+  tctx.lineWidth = Math.max(1, Math.round(N/120));
+  tctx.setLineDash([Math.max(2,N/38), Math.max(2,N/55)]);
+  tctx.beginPath(); tctx.moveTo(0,ry); tctx.lineTo(N,ry); tctx.stroke();
+  tctx.setLineDash([]);
+}
+
+function drawSide(){
+  const w = side.width = side.clientWidth;
+  const h = side.height;
+  sctx.clearRect(0,0,w,h);
+  // 背景
+  sctx.fillStyle = '#1a1714'; sctx.fillRect(0,0,w,h);
+  const row = (N>>1)*N;       // 中央の横一列
+  const H = h - 20;
+  const px = x => x/(N-1)*w;
+
+  // 活性化因子 v(オレンジ・塗り)。値が小さいので見やすく拡大
+  sctx.beginPath(); sctx.moveTo(0,h);
+  for(let x=0;x<N;x++){
+    const val = Math.min(1, v[row+x]*2.5);
+    sctx.lineTo(px(x), h - val*H - 6);
+  }
+  sctx.lineTo(w,h); sctx.closePath();
+  sctx.fillStyle = 'rgba(217,139,95,.80)'; sctx.fill();
+  sctx.beginPath();
+  for(let x=0;x<N;x++){
+    const py = h - Math.min(1, v[row+x]*2.5)*H - 6;
+    x===0?sctx.moveTo(px(x),py):sctx.lineTo(px(x),py);
+  }
+  sctx.strokeStyle='#f0a978'; sctx.lineWidth=2; sctx.stroke();
+
+  // 抑制因子 u(緑・線)
+  sctx.beginPath();
+  for(let x=0;x<N;x++){
+    const py = h - u[row+x]*H - 6;
+    x===0?sctx.moveTo(px(x),py):sctx.lineTo(px(x),py);
+  }
+  sctx.strokeStyle='#5f9485'; sctx.lineWidth=2.5; sctx.stroke();
+}
+
+function loop(){
+  if(running){ for(let s=0;s<8;s++) step(); }
+  drawTop();
+  drawSide();
+  requestAnimationFrame(loop);
+}
+loop();
+
+// ── F–k 相図(現在地マップ)──
+const phase = document.getElementById('phase');
+const pctx = phase.getContext('2d');
+const FK = {kmin:0.040, kmax:0.075, Fmin:0.010, Fmax:0.090};
+const toX = k => (k-FK.kmin)/(FK.kmax-FK.kmin);
+const toY = F => 1-(F-FK.Fmin)/(FK.Fmax-FK.Fmin);
+// 検証で確定した各模様の位置。🐆ヒョウと🐄牛はF–kは同じで、斑の大きさ(ズーム)だけ違う
+const land = [
+  {n:'🦓 縞',         F:0.034, k:0.060, c:'#d98b5f'},
+  {n:'🦒 ひび割れ',   F:0.030, k:0.056, c:'#c9763f'},
+  {n:'🐆斑点/🐄大斑', F:0.034, k:0.063, c:'#b85c2a'},
+];
+function drawPhase(){
+  const w = phase.width = phase.clientWidth;
+  const h = phase.height = 170;
+  // 背景:左=模様あり(暖色)→右=消滅(灰)
+  const g = pctx.createLinearGradient(0,0,w,0);
+  g.addColorStop(0,'#f8efe2'); g.addColorStop(0.65,'#f4ece0'); g.addColorStop(1,'#dcdcdc');
+  pctx.fillStyle = g; pctx.fillRect(0,0,w,h);
+  // 領域ラベル
+  pctx.fillStyle = '#b0a18d'; pctx.font = '10px sans-serif';
+  pctx.fillText('密・つながる ↑F', 8, 16);
+  pctx.fillText('まばら ↓F', 8, h-10);
+  pctx.save(); pctx.translate(w-12,h/2); pctx.rotate(Math.PI/2);
+  pctx.fillText('消滅(均一)', -28, 0); pctx.restore();
+  // 軸
+  pctx.fillStyle = '#8a7c6c'; pctx.font = '10px sans-serif';
+  pctx.fillText('k(除去)→', w-78, h-6);
+  // 目印
+  land.forEach(L=>{
+    const x = toX(L.k)*w, y = toY(L.F)*h;
+    pctx.beginPath(); pctx.arc(x,y,4,0,7); pctx.fillStyle = L.c; pctx.fill();
+    pctx.fillStyle = '#4a3f35'; pctx.font = '11px sans-serif';
+    pctx.fillText(L.n, x+7, y+4);
+  });
+  // 現在地
+  const cx = toX(params.k)*w, cy = toY(params.F)*h;
+  pctx.beginPath(); pctx.arc(cx,cy,7,0,7); pctx.fillStyle = '#2b2622'; pctx.fill();
+  pctx.lineWidth = 2.5; pctx.strokeStyle = '#fff'; pctx.stroke();
+}
+
+// ── UI ──
+function bind(id,key,fmt){
+  const el=document.getElementById(id);
+  const out=document.getElementById('v'+id);
+  const upd=()=>{ params[key]=parseFloat(el.value); out.textContent=fmt(el.value); updateRatio(); };
+  el.addEventListener('input',upd); upd();
+}
+bind('Du','Du',v=>(+v).toFixed(3));
+bind('Dv','Dv',v=>(+v).toFixed(3));
+bind('F','F',v=>(+v).toFixed(3));
+bind('k','k',v=>(+v).toFixed(4));
+
+// ズーム:マス数 N を変える(右ほど粗く=大きく見える)
+const zoomEl = document.getElementById('zoom');
+const zoomOut = document.getElementById('vzoom');
+function applyZoom(){
+  const z = parseFloat(zoomEl.value);
+  zoomOut.textContent = z.toFixed(1) + '×';
+  setGrid(Math.round(220 / z));
+}
+zoomEl.addEventListener('input', applyZoom);
+applyZoom();
+
+function updateRatio(){
+  const ratio = params.Du/params.Dv;
+  const box = document.getElementById('ratio');
+  if(params.Du > params.Dv){
+    box.innerHTML = `Dᵤ > Dᵥ:抑制因子(緑)のほうが速い ✅<br>比 Dᵤ/Dᵥ = <b>${ratio.toFixed(2)}</b> → 「近くで活性化・遠くで抑制」が成立し、模様ができます。`;
+  }else{
+    box.innerHTML = `<span class="warn">Dᵥ ≧ Dᵤ:活性化因子(橙)のほうが速い ⚠️</span><br>比 Dᵤ/Dᵥ = <b>${ratio.toFixed(2)}</b> → 抑制が効かず、拡散が模様を消して均一になります。`;
+  }
+  drawPhase();
+}
+
+document.getElementById('reset').onclick = seed;
+const pauseBtn=document.getElementById('pause');
+pauseBtn.onclick = ()=>{ running=!running; pauseBtn.textContent = running?'一時停止':'再開'; };
+
+// 数値シミュレーションで検証して決めた値。dir=異方性の向き、a=強さ、zoom=斑の大きさ
+const presets = {
+  leopard:{Du:0.16,Dv:0.08,F:0.034,k:0.063, dir:'none',  a:0,   zoom:1.7}, // 孤立斑点が多数
+  zebra:  {Du:0.16,Dv:0.08,F:0.034,k:0.060, dir:'horiz', a:0.9, zoom:1.6}, // 異方性でそろった横縞
+  giraffe:{Du:0.16,Dv:0.08,F:0.030,k:0.056, dir:'none',  a:0,   zoom:2.3}, // 多角形の区画+細い隙間=ひび割れ網目
+  cow:    {Du:0.16,Dv:0.08,F:0.034,k:0.063, dir:'none',  a:0,   zoom:3.0}, // 斑点を粗いグリッドで=大斑
+  dead:   {Du:0.10,Dv:0.16,F:0.037,k:0.060, dir:'none',  a:0,   zoom:1.5}, // Dv>Du で模様消滅
+};
+function syncStripeButtons(){
+  document.querySelectorAll('button[data-seed]').forEach(x=>{
+    const on = x.dataset.seed === (stripe.dir==='none'?'random':stripe.dir);
+    x.style.outline = on ? '2px solid var(--accent)' : 'none';
+  });
+}
+document.querySelectorAll('.presets button[data-p]').forEach(b=>{
+  b.onclick=()=>{
+    const p=presets[b.dataset.p];
+    ['Du','Dv','F','k'].forEach(key=>{
+      params[key]=p[key];
+      const el=document.getElementById(key);
+      if(el){ el.value=p[key]; el.dispatchEvent(new Event('input')); }
+    });
+    stripe.dir = p.dir; stripe.a = p.a;
+    seedMode = p.dir==='none' ? 'random' : p.dir;
+    syncStripeButtons();
+    zoomEl.value = p.zoom; applyZoom();   // applyZoom が setGrid→seed まで行う
+  };
+});
+
+// 模様の向き(異方性)
+document.querySelectorAll('button[data-seed]').forEach(b=>{
+  b.onclick=()=>{
+    seedMode = b.dataset.seed;
+    stripe.dir = (b.dataset.seed==='random') ? 'none' : b.dataset.seed;
+    stripe.a   = stripe.dir==='none' ? 0 : 0.9;
+    syncStripeButtons();
+    seed();
+  };
+});
+syncStripeButtons();
+</script>
+</body>
+</html>
